@@ -23,6 +23,9 @@ from ._diag import diag
 from .store import Store
 
 API = "https://api.github.com"
+# A repo moved to another owner or renamed answers 301 from its old name; httpx
+# does not follow that by default, and a fridge would show an error the day a repo
+# changes hands. Both clients follow redirects.
 
 
 class RateLimited(httpx.HTTPError):
@@ -115,7 +118,7 @@ class Freezer:
         repo = self.repos.get(name)
         if not repo:
             return {"error": "this fridge has no repo to read"}
-        async with httpx.AsyncClient(transport=self.transport) as client:
+        async with httpx.AsyncClient(transport=self.transport, follow_redirects=True) as client:
             try:
                 facts = await self.read(client, repo)
                 facts["freezer_error"] = None
@@ -131,7 +134,7 @@ class Freezer:
     async def run_once(self) -> dict[str, Any]:
         """One pass over every fridge with a repo. Returns {fridge: facts | {"error": ...}}."""
         out: dict[str, Any] = {}
-        async with httpx.AsyncClient(transport=self.transport) as client:
+        async with httpx.AsyncClient(transport=self.transport, follow_redirects=True) as client:
             for name, repo in self.repos.items():
                 try:
                     facts = await self.read(client, repo)

@@ -81,6 +81,25 @@ async def test_a_token_rides_as_a_bearer(tmp_path):
     assert seen["auth"] == "Bearer gh-secret"
 
 
+@pytest.mark.anyio
+async def test_a_repo_that_moved_owner_is_followed_to_its_new_home(tmp_path):
+    # GitHub answers a transferred or renamed repo's old name with a 301 to the new one.
+    hub = FakeHub()
+
+    def moved(request: httpx.Request) -> httpx.Response:
+        p = request.url.path
+        if "/SerenMemory/" in p and not p.startswith("/repos/new-org/"):
+            new = "/repos/new-org/SerenMemory/" + p.split("/SerenMemory/", 1)[1]
+            return httpx.Response(301, headers={"Location": str(request.url.copy_with(path=new))})
+        return hub(request)
+    st = Store(tmp_path / "k.json", FRIDGES[:1])
+    fz = Freezer(st, FRIDGES[:1], transport=httpx.MockTransport(moved))
+    await fz.run_once()
+    mem = st.fridges()[0]["facts"]
+    assert mem["release"] == "5.6.1" and mem["build"] == "ok" and not mem.get("freezer_error")
+    assert any(c.startswith("/repos/new-org/SerenMemory/") for c in hub.calls)
+
+
 def test_the_refresh_route_and_the_wall_show_what_the_freezer_read(tmp_path):
     hub = FakeHub()
     cfg = KitchenConfig(server=ServerConfig(host="127.0.0.1", port=7431), state_dir=str(tmp_path / "s"), fridges=FRIDGES,
